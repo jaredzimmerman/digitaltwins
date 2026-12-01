@@ -72,6 +72,11 @@ KNOWN_TYPES = frozenset(
         "org.prsn.voice.lora",
         "org.prsn.voice.rvc",
         "org.prsn.voice.piper",
+        # spec 1.2 (core.md)
+        "org.prsn.body.sample",
+        "org.prsn.image.vendor-ref",
+        "org.prsn.image.adapter-ref",
+        *(f"org.prsn.{m}.{k}" for m in ("face", "body") for k in ("captions", "refset", "descriptor", "holdout")),
     }
 )
 

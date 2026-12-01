@@ -34,5 +34,5 @@ def test_total_vector_count(conformance_dir):
     results = _results(conformance_dir)
     total = sum(p for _, (p, _, _) in results.items())
     # 94 json + 10 sha256 + 17 action_key + 4 ed25519 + 1 manifest + 5 tiers
-    # + 8 container + 33 prsn + 1 examples
-    assert total == 173, f"expected 173 vector checks, ran {total}"
+    # + 8 container + 44 prsn (40 cases + 4 valid examples) + 1 examples
+    assert total == 184, f"expected 184 vector checks, ran {total}"
