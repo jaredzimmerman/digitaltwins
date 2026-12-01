@@ -1,7 +1,7 @@
 # prsn-py — reader/writer for the `.prsn` digital-twin file format (v1)
 
 Python implementation of the [`.prsn` file format](https://github.com/jaredzimmerman/digitaltwins)
-(spec draft v1.1, `format` version 1). One of three parallel implementations
+(spec draft v1.2, `format` version 1). One of three parallel implementations
 (Python/Rust/TypeScript) built against the same contract so a coordinator can
 cross-verify byte-exact agreement.
 
@@ -18,6 +18,8 @@ src/prsn/
   package.py     container open (ZIP/dir), integrity, signatures, tier downgrade,
                  person.json legacy mapping, Builder (writer)
   validate.py    semantic rule-table validation (spec "Conformance" table)
+  core_rules.py  spec 1.2 rules shared through core.md: authored, index, consent,
+                 vendor/adapter references
   vectors.py     conformance vector runner (v1 suites)
   cli.py         canon / build / verify / vectors
 tests/           pytest suite (vectors + interop + API + CLI)
@@ -153,8 +155,8 @@ PRSN_CONFORMANCE_DIR=/path/to/prsn/conformance .venv/bin/python -m pytest tests/
 .venv/bin/prsn vectors /tmp/digitaltwins/prsn/conformance
 ```
 
-`tests/test_vectors.py` asserts all 173 v1 vector checks pass
+`tests/test_vectors.py` asserts all 184 v1 vector checks pass
 (json 94 · sha256 10 · action_key 17 · ed25519 4 · manifest 1 · tiers 5 ·
-container 8 · prsn 33 · examples 1). `tests/test_interop.py` byte-inspects the
+container 8 · prsn 44 · examples 1). `tests/test_interop.py` byte-inspects the
 written ZIP (mimetype first local header, method 0, extra length 0, exact
 content bytes) and round-trips entry bytes.

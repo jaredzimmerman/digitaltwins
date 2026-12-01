@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from .canonical import JSONError, parse
+from .core_rules import check_v12 as _check_v12
 from .package import (
     KNOWN_TYPES,
     Issue,
@@ -23,7 +24,10 @@ from .package import (
 _ENTRY_PATH_RE = re.compile(r"^(?!.*(^|/)\.\.?(/|$))[a-z0-9._-]+(/[a-z0-9._-]+)*$")
 _DEPTH1_TYPE_RE = re.compile(r"^(org\.prsn|org\.museli)\.person$")
 _DEPTH2_PATH_RE = re.compile(r"\.json$")
-_DEPTH2_TYPE_RE = re.compile(r"^(org\.prsn|org\.museli)\.[a-z0-9-]+\.(capture-ref|coverage)$")
+# spec 1.2 adds captions, reference sets, descriptors and held-out splits at depth 2.
+_DEPTH2_TYPE_RE = re.compile(
+    r"^(org\.prsn|org\.museli)\.[a-z0-9-]+\.(capture-ref|coverage|captions|refset|descriptor|holdout)$"
+)
 _SAMPLES_TRAINING_RE = re.compile(r"^[a-z0-9._-]+/(samples|training)/")
 _GEOMETRY_GEN_TPL_RE = re.compile(r"^[a-z0-9._-]+/(geometry|generation|templates)/")
 _SAMPLES_GEOMETRY_GEN_RE = re.compile(r"^[a-z0-9._-]+/(samples|geometry|generation)/")
@@ -64,6 +68,11 @@ _TYPE_MUST = [
     (("org.prsn.voice.seed",), ["text", "sample_rate", "bits"], {}),
     (("org.prsn.voice.prompt",), ["engine"], {"engine": ["name", "version"]}),
     (("org.prsn.voice.lora", "org.prsn.voice.rvc"), ["base_model"], {"base_model": ["key", "sha256"]}),
+    (
+        ("org.prsn.body.sample",),
+        ["origin", "framing"],
+        {"framing": ("full-body", "three-quarter-body", "waist-up")},
+    ),
 ]
 
 
@@ -162,27 +171,34 @@ def _check_entry_rules(entries: list[dict], spec11: bool, issues: list[Issue]) -
             issues.append(Issue("error", "generation", f"{p}: generation/ entries carry `synthetic_capable: true`"))
         if _SAMPLES_TRAINING_RE.search(p):
             origin = e.get("origin")
-            if isinstance(origin, dict) and origin.get("synthetic") is True:
+            # spec 1.2: authored material of a fictional person may be synthetic
+            # (core.md §4.2); its own requirements are the `authored` rule.
+            if (
+                isinstance(origin, dict)
+                and origin.get("synthetic") is True
+                and "authored" not in (origin.get("tier"), origin.get("was"))
+            ):
                 issues.append(Issue("error", "generation", f"{p}: generated material in samples/ or training/"))
         _check_type_fields(e, issues)
 
 
-def _check_person(pkg, m: dict, files: dict[str, bytes], listed: set, spec11: bool, issues: list[Issue]) -> None:
+def _check_person(pkg, m: dict, files: dict[str, bytes], listed: set, spec11: bool, issues: list[Issue]) -> dict:
+    """Check person.json; return it (current shape) for the spec 1.2 rules, or {}."""
     person_path = m.get("person", "person.json")
     if person_path not in listed or person_path not in files:
         issues.append(Issue("error", "person", f"{person_path} is not a listed entry"))
-        return
+        return {}
     if m.get("redact"):
         issues.append(Issue("note", None, "redact: person.json is encrypted"))
-        return
+        return {}
     try:
         person = parse(files[person_path])
     except JSONError as ex:
         issues.append(Issue("error", "person", f"person.json is not strict JSON: {ex}"))
-        return
+        return {}
     if not isinstance(person, dict):
         issues.append(Issue("error", "person", "person.json is not an object"))
-        return
+        return {}
     if not spec11:
         mapped = map_legacy_person(person)
         if mapped != person:
@@ -192,6 +208,7 @@ def _check_person(pkg, m: dict, files: dict[str, bytes], listed: set, spec11: bo
         person = mapped
     if not isinstance(person.get("id"), str) or not isinstance(person.get("display_name"), str):
         issues.append(Issue("error", "person", "person.json needs string `id` and `display_name`"))
+    return person
 
 
 def _check_capture_refs(entries: list[dict], files: dict[str, bytes], issues: list[Issue]) -> list[dict]:
@@ -265,7 +282,8 @@ def validate_package(pkg) -> list[Issue]:
         if p not in listed and p not in ("mimetype", "manifest.json") and not p.startswith("signatures/"):
             issues.append(Issue("note", None, f"{p}: not listed in the manifest; ignored, never written back"))
 
-    _check_person(pkg, m, files, listed, spec11, issues)
+    subject = _check_person(pkg, m, files, listed, spec11, issues)
+    _check_v12(m, entries, files, subject, issues)
     refs = _check_capture_refs(entries, files, issues)
     _check_looks_eras(m, entries, refs, issues)
     return issues
